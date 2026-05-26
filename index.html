@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canvas Ping Pong - Graphics Pipeline</title>
+    <style>
+        body {
+            background-color: #222;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: sans-serif;
+            margin-top: 50px;
+        }
+        canvas {
+            background-color: #000;
+            border: 2px solid #fff;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+        }
+        .instructions {
+            margin-top: 15px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Graphics Pipeline: Ping Pong</h2>
+    <canvas id="pongCanvas" width="800" height="400"></canvas>
+    
+    <div class="instructions">
+        <p><strong>Player 1 (Left):</strong> 'W' to move up, 'S' to move down</p>
+        <p><strong>Player 2 (Right):</strong> Up Arrow to move up, Down Arrow to move down</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("pongCanvas");
+        const ctx = canvas.getContext("2d");
+        // GEOMETRY STAGE 
+        // defines the spatial attributes (coordinates, size, shapes) 
+        const paddleWidth = 10;
+        const paddleHeight = 100;
+
+        const player = {
+            x: 0,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            color: "#00FF00",
+            score: 0,
+            dy: 6 // Speed
+        };
+
+        const computer = {
+            x: canvas.width - paddleWidth,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            color: "#FF0000",
+            score: 0,
+            dy: 6
+        };
+
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 10,
+            speed: 5,
+            velocityX: 5,
+            velocityY: 5,
+            color: "#FFFFFF"
+        };
+
+        // Key tracking for controls
+        const keys = {
+            w: false, s: false, ArrowUp: false, ArrowDown: false
+        };
+
+        window.addEventListener("keydown", (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+        });
+        window.addEventListener("keyup", (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+        });
+        // APPLICATION STAGE 
+        // executed by the CPU i.e. processes user input, calculatation of physics, handling of collision detection, and updateing the state (geometry) of the objects before they are drawn.
+        
+        function update() {
+            // 1. Process User Input
+            if (keys.w && player.y > 0) player.y -= player.dy;
+            if (keys.s && player.y < canvas.height - player.height) player.y += player.dy;
+            if (keys.ArrowUp && computer.y > 0) computer.y -= computer.dy;
+            if (keys.ArrowDown && computer.y < canvas.height - computer.height) computer.y += computer.dy;
+
+            // 2. Physics & Movement calculation
+            ball.x += ball.velocityX;
+            ball.y += ball.velocityY;
+
+            // 3. Collision Detection (Top and Bottom walls)
+            if (ball.y + ball.radius > canvas.height || ball.y - ball.radius < 0) {
+                ball.velocityY = -ball.velocityY;
+            }
+
+            // Determine which paddle is being hit
+            let paddle = (ball.x < canvas.width / 2) ? player : computer;
+
+            // 4. Collision Detection (Paddles)
+            if (ball.x + ball.radius > paddle.x && 
+                ball.x - ball.radius < paddle.x + paddle.width && 
+                ball.y + ball.radius > paddle.y && 
+                ball.y - ball.radius < paddle.y + paddle.height) {
+                
+                // Reverse ball direction
+                ball.velocityX = -ball.velocityX;
+            }
+
+            // 5. Score updating & Game state reset
+            if (ball.x - ball.radius < 0) {
+                computer.score++;
+                resetBall();
+            } else if (ball.x + ball.radius > canvas.width) {
+                player.score++;
+                resetBall();
+            }
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.velocityX = -ball.velocityX;
+            ball.speed = 5;
+        }
+        // RASTERIZATION STAGE 
+        // takes the calculated geometry and converts it into fragments/pixels on the screen
+        // HTML5 Canvas API abstracts the low-level rasterization
+
+        function drawRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, w, h); // Rasterizes a rectangle
+        }
+
+        function drawCircle(x, y, r, color) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2, false); // Rasterizes a circle
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawText(text, x, y, color) {
+            ctx.fillStyle = color;
+            ctx.font = "45px sans-serif";
+            ctx.fillText(text, x, y); // Rasterizes text
+        }
+
+        function render() {
+            // Clear the canvas (frame buffer) for the new frame
+            drawRect(0, 0, canvas.width, canvas.height, "#000");
+
+            // Rasterize the net
+            for (let i = 0; i <= canvas.height; i += 15) {
+                drawRect(canvas.width / 2 - 1, i, 2, 10, "#FFF");
+            }
+
+            // Rasterize text (Scores)
+            drawText(player.score, canvas.width / 4, canvas.height / 5, "#FFF");
+            drawText(computer.score, 3 * canvas.width / 4, canvas.height / 5, "#FFF");
+
+            // Rasterize Geometry (Paddles and Ball)
+            drawRect(player.x, player.y, player.width, player.height, player.color);
+            drawRect(computer.x, computer.y, computer.width, computer.height, computer.color);
+            drawCircle(ball.x, ball.y, ball.radius, ball.color);
+        }
+        // MAIN GAME LOOP
+        function gameLoop() {
+            update(); // Application Stage
+            render(); // Rasterization Stage
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Start the game
+        gameLoop();
+
+    </script>
+</body>
+</html>
